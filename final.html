@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ElderGuard Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B1215; --panel:#121B20; --panel-2:#16212A; --edge:#1E2B31;
+  --text:#E8EEF0; --dim:#7E98A0; --dim-2:#56707A;
+  --stable:#3DDC84; --caution:#F2B84B; --critical:#FF5C5C; --cyan:#4FD1E8;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --sans:'IBM Plex Sans',-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text); font-family:var(--sans);
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:860px;margin:0 auto;padding:14px 14px 40px}
+
+/* ---------- login ---------- */
+#loginBox{max-width:360px;margin:72px auto;background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:28px}
+#loginBox h1{font-size:17px;font-weight:600;margin:0 0 4px}
+#loginBox p{color:var(--dim);font-size:13px;margin:0 0 20px}
+#loginBox input{width:100%;margin-bottom:10px;box-sizing:border-box}
+#loginBox button{width:100%}
+.err{color:var(--critical);font-size:12px;min-height:16px;margin-bottom:6px;font-family:var(--mono)}
+input{font:14px var(--sans);padding:11px 12px;border-radius:4px;border:1px solid var(--edge);background:var(--panel-2);color:var(--text)}
+input:focus{outline:1px solid var(--cyan);outline-offset:0}
+button{font:13px var(--sans);font-weight:600;padding:10px 14px;border-radius:4px;border:1px solid var(--edge);
+  background:var(--cyan);color:#06181c;cursor:pointer;letter-spacing:.2px}
+button.secondary{background:transparent;color:var(--text);border-color:var(--edge)}
+button.secondary:hover{border-color:var(--dim-2)}
+button:disabled{opacity:.4;cursor:default}
+
+#app{display:none}
+
+/* ---------- status bar ---------- */
+.statusbar{display:flex;align-items:center;gap:10px;padding:12px 4px;margin-bottom:14px;border-bottom:1px solid var(--edge)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim-2);flex-shrink:0}
+.dot.on{background:var(--stable);box-shadow:0 0 0 3px rgba(61,220,132,.15)}
+.dot.off{background:var(--critical);box-shadow:0 0 0 3px rgba(255,92,92,.15)}
+.dot.pulse{animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.statusbar .devname{font-weight:600;font-size:14px}
+.statusbar .conntext{color:var(--dim);font-size:12px;font-family:var(--mono)}
+.statusbar .spacer{flex:1}
+
+/* ---------- hero vitals ---------- */
+.hero{display:grid;grid-template-columns:180px 1fr;gap:14px;margin-bottom:14px}
+@media (max-width:560px){.hero{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:16px}
+.figure-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.state-label{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--stable);text-align:center}
+.state-label.caution{color:var(--caution)}
+.state-label.critical{color:var(--critical)}
+
+.vitals-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:560px){.vitals-grid{grid-template-columns:1fr}}
+.vital{display:flex;flex-direction:column;justify-content:center}
+.vital .lbl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.vital .readout{font-family:var(--mono);font-weight:600;font-size:34px;line-height:1;letter-spacing:-.01em}
+.vital .unit{font-size:16px;color:var(--dim);font-weight:400;margin-left:4px}
+.vital.risk .readout{font-size:40px}
+
+.ring-wrap{position:relative;width:72px;height:72px;margin:0 auto}
+svg.ring{transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:var(--edge);stroke-width:7}
+.ring-fg{fill:none;stroke:var(--stable);stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .5s ease, stroke .4s}
+
+/* ---------- report grid ---------- */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+@media (max-width:720px){.grid3{grid-template-columns:1fr 1fr}}
+@media (max-width:460px){.grid3{grid-template-columns:1fr}}
+.panel h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:0 0 12px;font-weight:600}
+.kv{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--edge)}
+.kv:last-child{border-bottom:none}
+.kv .k{font-size:12.5px;color:var(--dim)}
+.kv .v{font-family:var(--mono);font-size:13.5px;font-weight:500;text-align:right}
+.v.stable{color:var(--stable)} .v.caution{color:var(--caution)} .v.critical{color:var(--critical)}
+
+/* ---------- long-lie timeline ---------- */
+.longlie-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.longlie-state{font-family:var(--mono);font-size:13px;font-weight:600;padding:4px 10px;border-radius:3px;border:1px solid var(--edge)}
+.longlie-state.idle{color:var(--dim)}
+.longlie-state.armed{color:var(--caution);border-color:rgba(242,184,75,.3)}
+.longlie-state.detected{color:var(--critical);border-color:rgba(255,92,92,.3)}
+.longlie-state.resolved{color:var(--stable);border-color:rgba(61,220,132,.3)}
+.longlie-timer{font-family:var(--mono);font-size:22px;font-weight:600}
+.longlie-meta{color:var(--dim);font-size:12px;font-family:var(--mono)}
+
+/* ---------- location ---------- */
+.loc-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.loc-coords{font-family:var(--mono);font-size:14px}
+.loc-link{font-size:12.5px;color:var(--cyan);text-decoration:none;border-bottom:1px solid rgba(79,209,232,.3)}
+
+/* ---------- monitor log ---------- */
+.log-panel{padding:0;overflow:hidden}
+.log-head{padding:10px 14px;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:8px}
+.log-head h2{margin:0}
+.log-body{height:170px;overflow-y:auto;padding:10px 14px;font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--dim)}
+.log-body .ln{white-space:pre-wrap;word-break:break-word}
+.log-body .ln.fall{color:var(--critical)}
+.log-body .ln.longlie{color:var(--caution)}
+.log-body .ln.status{color:var(--dim-2)}
+.log-body .ln.profile{color:var(--cyan)}
+
+/* ---------- history table ---------- */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px;border-bottom:1px solid var(--edge)}
+td{padding:8px 6px;border-bottom:1px solid var(--edge);font-family:var(--mono)}
+tr:last-child td{border-bottom:none}
+
+.testing-row{display:flex;gap:10px;flex-wrap:wrap}
+.panel-margin{margin-bottom:14px}
+
+/* ---------- calibration form ---------- */
+.calib-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.calib-field{display:flex;flex-direction:column;gap:5px;min-width:100px}
+.calib-field label{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
+.calib-field input{width:100%;font-family:var(--mono)}
+.calib-status{margin-top:10px;font-size:12px;color:var(--dim);font-family:var(--mono)}
+.calib-status.ok{color:var(--stable)}
+.calib-status.err{color:var(--critical)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="loginBox">
+    <h1>ElderGuard Monitor</h1>
+    <p>Sign in to view live telemetry</p>
+    <input id="email" type="email" placeholder="Email">
+    <input id="pass" type="password" placeholder="Password">
+    <div class="err" id="loginErr"></div>
+    <button id="loginBtn">Log in</button>
+    <button class="secondary" id="signupBtn" style="margin-top:8px">Create account</button>
+  </div>
+
+  <div id="app">
+
+    <!-- status bar -->
+    <div class="statusbar">
+      <span class="dot" id="connDot"></span>
+      <span class="devname">EG01</span>
+      <span class="conntext" id="connText">connecting…</span>
+      <span class="spacer"></span>
+      <button class="secondary" id="logoutBtn" style="padding:6px 12px;font-size:12px">Log out</button>
+    </div>
+
+    <!-- device calibration -->
+    <div class="panel panel-margin">
+      <h2>Device calibration</h2>
+      <div class="calib-row">
+        <div class="calib-field">
+          <label for="cfgAge">Age (years)</label>
+          <input type="number" id="cfgAge" placeholder="70" min="1" max="120">
+        </div>
+        <div class="calib-field">
+          <label for="cfgHeight">Height (cm)</label>
+          <input type="number" id="cfgHeight" placeholder="165" min="50" max="250">
+        </div>
+        <div class="calib-field">
+          <label for="cfgWeight">Weight (kg)</label>
+          <input type="number" id="cfgWeight" placeholder="68" min="10" max="300">
+        </div>
+        <button id="sendConfigBtn">Send to device</button>
+      </div>
+      <div class="calib-status" id="calibStatus">Not yet sent this session</div>
+    </div>
+
+    <!-- hero vitals -->
+    <div class="hero">
+      <div class="panel figure-panel">
+        <svg id="figureSvg" width="92" height="120" viewBox="0 0 92 120">
+          <g id="figureGroup" style="transform-origin:46px 100px; transition: transform 0.6s cubic-bezier(.36,.07,.19,.97)">
+            <circle id="figHead" cx="46" cy="22" r="13" fill="#E8EEF0"/>
+            <line id="figSpine" x1="46" y1="35" x2="46" y2="78" stroke="#E8EEF0" stroke-width="7" stroke-linecap="round"/>
+            <line x1="46" y1="44" x2="26" y2="62" stroke="#E8EEF0" stroke-width="5" stroke-linecap="round"/>
+            <line x1="46" y1="44" x2="66" y2="62" stroke="#E8EEF0" stroke-width="5" stroke-linecap="round"/>
+            <line x1="46" y1="78" x2="32" y2="112" stroke="#E8EEF0" stroke-width="6" stroke-linecap="round"/>
+            <line x1="46" y1="78" x2="60" y2="112" stroke="#E8EEF0" stroke-width="6" stroke-linecap="round"/>
+          </g>
+          <circle id="impactRing" cx="46" cy="100" r="4" fill="none" stroke="#FF5C5C" stroke-width="2" opacity="0"/>
+        </svg>
+        <div class="state-label" id="stateLabel">NOMINAL</div>
+      </div>
+
+      <div class="panel">
+        <div class="vitals-grid">
+          <div class="vital risk">
+            <div class="lbl">Risk score</div>
+            <div style="display:flex;align-items:center;gap:14px">
+              <div class="ring-wrap">
+                <svg class="ring" width="72" height="72" viewBox="0 0 72 72">
+                  <circle class="ring-bg" cx="36" cy="36" r="30"/>
+                  <circle class="ring-fg" id="riskRing" cx="36" cy="36" r="30" stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+                </svg>
+              </div>
+              <div>
+                <span class="readout" id="riskVal">0.0</span><span class="unit">/35</span>
+                <div class="lbl" id="riskTierVal" style="margin-top:4px;color:var(--stable)">LOW</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="vital">
+            <div class="lbl">Live AI Activity</div>
+            <div class="readout" id="aiActivityVal" style="font-size:24px;color:var(--cyan);line-height:1.2;margin-bottom:8px">ANALYZING...</div>
+            <div style="display:flex; justify-content:space-between; align-items:baseline;">
+                <div>
+                  <div class="lbl">G-force</div>
+                  <div class="readout" id="gVal" style="font-size:20px">1.00<span class="unit" style="font-size:12px">g</span></div>
+                </div>
+                <div>
+                  <div class="lbl">Posture (pitch/roll)</div>
+                  <div class="readout" id="postureVal" style="font-size:16px;font-weight:500">0.0° / 0.0°</div>
+                </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- report grid -->
+    <div class="grid3">
+      <div class="panel">
+        <h2>Impact &amp; dynamics</h2>
+        <div class="kv"><span class="k">Direction</span><span class="v" id="rDir">–</span></div>
+        <div class="kv"><span class="k">Peak shock</span><span class="v" id="rG">–</span></div>
+        <div class="kv"><span class="k">Kinetic energy</span><span class="v" id="rForce">–</span></div>
+        <div class="kv"><span class="k">Dynamic drop</span><span class="v" id="rDrop">–</span></div>
+        <div class="kv"><span class="k">Direction score</span><span class="v" id="rDirScore">–</span></div>
+      </div>
+      <div class="panel">
+        <h2>Injury focus area</h2>
+        <div class="kv"><span class="k">Primary</span><span class="v" id="rHotspot">–</span></div>
+        <div class="kv"><span class="k">Secondary</span><span class="v" id="rSecondary">–</span></div>
+        <div class="kv"><span class="k">Risk tier</span><span class="v" id="rTier">–</span></div>
+      </div>
+      <div class="panel">
+        <h2>Patient profile</h2>
+        <div class="kv"><span class="k">Age</span><span class="v" id="pAge">–</span></div>
+        <div class="kv"><span class="k">Height</span><span class="v" id="pHeight">–</span></div>
+        <div class="kv"><span class="k">Weight</span><span class="v" id="pWeight">–</span></div>
+        <div class="kv"><span class="k">BMI</span><span class="v" id="pBmi">–</span></div>
+        <div class="kv"><span class="k">BMI modifier</span><span class="v" id="pBmiMod">–</span></div>
+      </div>
+    </div>
+
+    <!-- long-lie -->
+    <div class="panel panel-margin">
+      <h2>Long-lie &amp; recovery</h2>
+      <div class="longlie-row">
+        <span class="longlie-state idle" id="llState">IDLE</span>
+        <span class="longlie-timer" id="llTimer">–</span>
+        <span class="longlie-meta" id="llMeta">No active fall window</span>
+      </div>
+    </div>
+
+    <!-- location -->
+    <div class="panel panel-margin">
+      <h2>Last known location</h2>
+      <div class="loc-row">
+        <span class="loc-coords" id="locVal">–</span>
+        <a class="loc-link" id="locLink" href="#" target="_blank">Open in Maps →</a>
+      </div>
+    </div>
+
+    <!-- monitor log -->
+    <div class="panel log-panel panel-margin">
+      <div class="log-head"><h2>Monitor log</h2></div>
+      <div class="log-body" id="logBody"></div>
+    </div>
+
+    <!-- history -->
+    <div class="panel panel-margin">
+      <h2>Event history</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Type</th><th>Dir</th><th>Risk</th><th>Tier</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+
+    <!-- testing -->
+    <div class="panel">
+      <h2>Testing tools</h2>
+      <div class="testing-row">
+        <button class="secondary" id="simulateBtn">Simulate fall event</button>
+        <button class="secondary" id="simulateLongLieBtn">Simulate long-lie sequence</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-auth-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-firestore-compat.min.js"></script>
+<script>
+const HIVEMQ_HOST = "14547f3c61254b3bb7e093b35d880397.s1.eu.hivemq.cloud";
+const HIVEMQ_USER = "YOUR_HIVEMQ_DASHBOARD_USERNAME";
+const HIVEMQ_PASS = "YOUR_HIVEMQ_DASHBOARD_PASSWORD";
+const DEVICE_ID = "EG01";
+
+const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_WEB_API_KEY",
+  authDomain: "elderguard-50f2b.firebaseapp.com",
+  projectId: "elderguard-50f2b",
+  storageBucket: "elderguard-50f2b.firebasestorage.app",
+  messagingSenderId: "629675653422",
+  appId: "1:629675653422:web:07e58ffd6ea756773fa2bf"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+const loginBox = document.getElementById('loginBox');
+const appEl = document.getElementById('app');
+const loginErr = document.getElementById('loginErr');
+
+document.getElementById('loginBtn').onclick = () => {
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('pass').value;
+  if (!email || !pass) { loginErr.textContent = "Enter email and password"; return; }
+  auth.signInWithEmailAndPassword(email, pass).catch(e => loginErr.textContent = e.message);
+};
+document.getElementById('signupBtn').onclick = () => {
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('pass').value;
+  if (!email || !pass) { loginErr.textContent = "Enter email and password"; return; }
+  auth.createUserWithEmailAndPassword(email, pass).catch(e => loginErr.textContent = e.message);
+};
+
+let mqttClient = null;
+let longLieTimerInterval = null;
+let longLieArmedAt = null;
+
+document.getElementById('logoutBtn').onclick = () => {
+  if (mqttClient) { mqttClient.end(true); mqttClient = null; }
+  auth.signOut();
+};
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    loginBox.style.display = 'none';
+    appEl.style.display = 'block';
+    if (!mqttClient) connectMqtt();
+    loadHistory();
+    loadSavedProfile();
+  } else {
+    loginBox.style.display = 'block';
+    appEl.style.display = 'none';
+  }
+});
+
+function loadSavedProfile() {
+  db.collection('patients').doc(DEVICE_ID).get().then(doc => {
+    if (!doc.exists) return;
+    const d = doc.data();
+    if (d.age !== undefined) document.getElementById('cfgAge').value = d.age;
+    if (d.heightCm !== undefined) document.getElementById('cfgHeight').value = d.heightCm;
+    if (d.weightKg !== undefined) document.getElementById('cfgWeight').value = d.weightKg;
+  }).catch(e => console.error("Profile load failed", e));
+}
+
+document.getElementById('sendConfigBtn').onclick = () => {
+  const statusEl = document.getElementById('calibStatus');
+  const age = parseFloat(document.getElementById('cfgAge').value);
+  const heightCm = parseFloat(document.getElementById('cfgHeight').value);
+  const weightKg = parseFloat(document.getElementById('cfgWeight').value);
+
+  if (!age || !heightCm || !weightKg) {
+    statusEl.textContent = 'Enter age, height and weight before sending';
+    statusEl.className = 'calib-status err';
+    return;
+  }
+  if (!mqttClient || !mqttClient.connected) {
+    statusEl.textContent = 'Not connected to broker — cannot send to device';
+    statusEl.className = 'calib-status err';
+    return;
+  }
+
+  const payload = JSON.stringify({ age, heightCm, weightKg });
+  mqttClient.publish(`eg/${DEVICE_ID}/config`, payload, { qos: 1, retain: true }, (err) => {
+    if (err) {
+      statusEl.textContent = 'Send failed: ' + err.message;
+      statusEl.className = 'calib-status err';
+      return;
+    }
+    statusEl.textContent = `Sent at ${new Date().toLocaleTimeString()} — waiting for device to confirm`;
+    statusEl.className = 'calib-status ok';
+    logLine(`[CONFIG] sent age=${age} height=${heightCm}cm weight=${weightKg}kg`, 'profile');
+  });
+
+  db.collection('patients').doc(DEVICE_ID).set({
+    age, heightCm, weightKg,
+    configSentAt: firebase.firestore.FieldValue.serverTimestamp()
+  }, { merge: true }).catch(e => console.error("Profile save failed", e));
+};
+
+function connectMqtt() {
+  const connText = document.getElementById('connText');
+  const connDot = document.getElementById('connDot');
+  mqttClient = mqtt.connect(`wss://${HIVEMQ_HOST}:8884/mqtt`, {
+    username: HIVEMQ_USER,
+    password: HIVEMQ_PASS,
+    reconnectPeriod: 3000,
+    clean: true // Discards backlogged broker sessions on reconnect
+  });
+
+  mqttClient.on('connect', () => {
+    connText.textContent = "connected";
+    connDot.className = 'dot on';
+    mqttClient.subscribe(`eg/${DEVICE_ID}/#`, { qos: 1 });
+    requestNotificationPermission();
+  });
+
+  mqttClient.on('reconnect', () => {
+    connText.textContent = "reconnecting…";
+    connDot.className = 'dot pulse';
+  });
+
+  mqttClient.on('close', () => {
+    connText.textContent = "disconnected";
+    connDot.className = 'dot off';
+  });
+
+  mqttClient.on('error', (err) => {
+    console.error("MQTT ERROR:", err);
+    connText.textContent = "error: " + (err.message || err);
+    connDot.className = 'dot off';
+  });
+
+  mqttClient.on('message', (topic, message) => {
+    const raw = message.toString();
+    if (topic.endsWith('/lwt')) {
+      const online = raw === 'online';
+      connText.textContent = online ? "device online" : "device offline";
+      connDot.className = online ? 'dot on' : 'dot off';
+      logLine(`[LWT] device ${raw}`, 'status');
+      return;
+    }
+    try {
+      const data = JSON.parse(raw);
+      routeMessage(data);
+    } catch (e) {
+      console.error("Bad payload", raw);
+    }
+  });
+}
+
+function routeMessage(data) {
+  switch (data.type) {
+    case 'ACTIVITY':
+      // --- 100% INDEPENDENT AI DISPLAY ---
+      const predText = data.prediction.replace(/_/g, ' ');
+      document.getElementById('aiActivityVal').textContent = predText;
+      logLine(`[AI] Activity updated: ${data.prediction}`, 'profile');
+      break;
+
+    case 'FALL':
+      // --- HARDWARE FALL EVENT ---
+      updateFallUI(data);
+      logLine(`[FALL] dir=${data.dir} g=${data.g} risk=${data.risk}/${data.riskMax} tier=${data.riskTier}`, 'fall');
+      logEventToFirestore(data);
+      notifyFallEvent(data);
+      armFigureFall(data.dir);
+      setLongLieState('armed', 0);
+      break;
+
+    case 'STATUS':
+      // --- HARDWARE POSTURE & TELEMETRY ---
+      updateStatusUI(data);
+      break;
+
+    case 'PROFILE':
+      updateProfileUI(data);
+      logLine(`[PROFILE] age=${data.age} height=${data.heightCm}cm weight=${data.weightKg}kg bmi=${data.bmi} (${data.bmiCategory})`, 'profile');
+      break;
+
+    case 'LONGLIE_ARMED':
+      setLongLieState('armed', 0);
+      logLine(`[LONG-LIE] armed`, 'longlie');
+      break;
+
+    case 'LONGLIE_DETECTED':
+      setLongLieState('detected', data.elapsedSec);
+      logLine(`[LONG-LIE] DETECTED after ${data.elapsedSec}s — alerting caregivers`, 'longlie');
+      break;
+
+    case 'LONGLIE_RESOLVED':
+      setLongLieState('resolved', data.elapsedSec);
+      logLine(`[LONG-LIE] resolved after ${data.elapsedSec}s`, 'longlie');
+      resetFigureToStanding();
+      break;
+
+    case 'RECOVERED_NO_LONGLIE':
+      setLongLieState('resolved', data.elapsedSec, true);
+      logLine(`[LONG-LIE] recovered within ${data.elapsedSec}s — no long-lie`, 'longlie');
+      resetFigureToStanding();
+      break;
+  }
+}
+
+function requestNotificationPermission() {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "default") Notification.requestPermission();
+}
+
+function notifyFallEvent(data) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const n = new Notification("⚠️ Fall detected — ElderGuard", {
+    body: `Direction: ${data.dir || 'unknown'} · Risk: ${data.risk ?? '-'}/${data.riskMax ?? 35} (${data.riskTier ?? '-'})\nHotspot: ${data.hotspot ?? '-'}\nLocation: ${data.lat?.toFixed(4) ?? '-'}, ${data.lon?.toFixed(4) ?? '-'}`,
+    requireInteraction: true,
+    tag: 'eg-fall-' + (data.ts || Date.now())
+  });
+  n.onclick = () => { window.focus(); n.close(); };
+}
+
+function riskColorClass(tier) {
+  if (tier === 'CRITICAL' || tier === 'HIGH') return 'critical';
+  if (tier === 'MODERATE') return 'caution';
+  return 'stable';
+}
+
+function updateFallUI(data) {
+  const cls = riskColorClass(data.riskTier);
+  document.getElementById('rDir').textContent = data.dir ?? '–';
+  document.getElementById('rG').textContent = (data.g ?? 0).toFixed(2) + ' g';
+  document.getElementById('rForce').textContent = (data.forceN ?? 0).toFixed(1) + ' N';
+  document.getElementById('rDrop').textContent = (data.dropCm ?? 0).toFixed(1) + ' cm';
+  document.getElementById('rDirScore').textContent = data.dirScore ?? '–';
+  document.getElementById('rHotspot').textContent = data.hotspot ?? '–';
+  document.getElementById('rSecondary').textContent = data.secondary ?? '–';
+  const rTier = document.getElementById('rTier');
+  rTier.textContent = data.riskTier ?? '–';
+  rTier.className = 'v ' + cls;
+
+  if (data.bmi !== undefined) document.getElementById('pBmi').textContent = data.bmi.toFixed(1);
+  if (data.bmiCategory) document.getElementById('pBmi').textContent += ` (${data.bmiCategory})`;
+  if (data.bmiMod !== undefined) document.getElementById('pBmiMod').textContent = data.bmiMod.toFixed(1) + 'x';
+
+  document.getElementById('gVal').innerHTML = (data.g ?? 0).toFixed(2) + '<span class="unit" style="font-size:12px">g</span>';
+
+  const risk = data.risk ?? 0, riskMax = data.riskMax ?? 35;
+  document.getElementById('riskVal').textContent = risk.toFixed(1);
+  const tierLbl = document.getElementById('riskTierVal');
+  tierLbl.textContent = data.riskTier ?? '–';
+  tierLbl.style.color = `var(--${cls === 'critical' ? 'critical' : cls === 'caution' ? 'caution' : 'stable'})`;
+
+  const ring = document.getElementById('riskRing');
+  const circumference = 188.5;
+  const pct = Math.min(1, risk / riskMax);
+  ring.style.strokeDashoffset = (circumference * (1 - pct)).toFixed(1);
+  ring.style.stroke = cls === 'critical' ? 'var(--critical)' : cls === 'caution' ? 'var(--caution)' : 'var(--stable)';
+
+  const stateLabel = document.getElementById('stateLabel');
+  stateLabel.textContent = 'FALL DETECTED';
+  stateLabel.className = 'state-label ' + cls;
+
+  if (data.lat && data.lon) {
+    document.getElementById('locVal').textContent = `${data.lat.toFixed(5)}, ${data.lon.toFixed(5)}`;
+    document.getElementById('locLink').href = `https://maps.google.com/?q=${data.lat},${data.lon}`;
+  }
+}
+
+function updateStatusUI(data) {
+  if (data.pitch !== undefined && data.roll !== undefined) {
+    document.getElementById('postureVal').textContent = `${data.pitch.toFixed(1)}° / ${data.roll.toFixed(1)}°`;
+    if (!figureIsFallen) swayFigure(data.pitch, data.roll);
+  }
+  if (data.lat && data.lon) {
+    document.getElementById('locVal').textContent = `${data.lat.toFixed(5)}, ${data.lon.toFixed(5)}`;
+    document.getElementById('locLink').href = `https://maps.google.com/?q=${data.lat},${data.lon}`;
+  }
+
+  // Dynamic network sync: Automatically clear long-lie UI if ESP32 heartbeat explicitly reports armed = false
+  if (data.armed === false) {
+    const llState = document.getElementById('llState');
+    const isUIStuck = llState.classList.contains('armed') || llState.classList.contains('detected');
+    if (isUIStuck) {
+      setLongLieState('resolved', 0, true);
+      resetFigureToStanding();
+    } else {
+      const stateLabel = document.getElementById('stateLabel');
+      if (stateLabel.textContent !== 'FALL DETECTED' && !llState.classList.contains('detected')) {
+        stateLabel.textContent = 'NOMINAL';
+        stateLabel.className = 'state-label';
+      }
+    }
+  }
+}
+
+function updateProfileUI(data) {
+  document.getElementById('pAge').textContent = (data.age ?? '–') + ' yrs';
+  document.getElementById('pHeight').textContent = (data.heightCm ?? '–') + ' cm';
+  document.getElementById('pWeight').textContent = (data.weightKg ?? '–') + ' kg';
+  document.getElementById('pBmi').textContent = (data.bmi ?? '–') + (data.bmiCategory ? ` (${data.bmiCategory})` : '');
+
+  const statusEl = document.getElementById('calibStatus');
+  statusEl.textContent = `Confirmed by device at ${new Date().toLocaleTimeString()} (age ${data.age}, ${data.heightCm}cm, ${data.weightKg}kg)`;
+  statusEl.className = 'calib-status ok';
+}
+
+function setLongLieState(state, elapsedSec, noLongLie) {
+  const el = document.getElementById('llState');
+  const timer = document.getElementById('llTimer');
+  const meta = document.getElementById('llMeta');
+
+  el.className = 'longlie-state ' + state;
+
+  if (state === 'armed') {
+    el.textContent = 'ARMED';
+    meta.textContent = 'Fall confirmed — tracking recovery';
+    longLieArmedAt = Date.now();
+    if (longLieTimerInterval) clearInterval(longLieTimerInterval);
+    longLieTimerInterval = setInterval(() => {
+      const secs = ((Date.now() - longLieArmedAt) / 1000).toFixed(1);
+      timer.textContent = secs + 's';
+    }, 200);
+
+    const stateLabel = document.getElementById('stateLabel');
+    stateLabel.textContent = 'LONG-LIE ARMED';
+    stateLabel.className = 'state-label caution';
+  } else if (state === 'detected') {
+    el.textContent = 'LONG-LIE DETECTED';
+    meta.textContent = 'Down ≥30s — caregivers should be alerted';
+    const stateLabel = document.getElementById('stateLabel');
+    stateLabel.textContent = 'LONG-LIE ALERT';
+    stateLabel.className = 'state-label critical';
+  } else if (state === 'resolved') {
+    if (longLieTimerInterval) { clearInterval(longLieTimerInterval); longLieTimerInterval = null; }
+    el.textContent = noLongLie ? 'RECOVERED (NO LONG-LIE)' : 'RESOLVED';
+    timer.textContent = elapsedSec ? (typeof elapsedSec === 'number' ? elapsedSec.toFixed(1) + 's' : elapsedSec + 's') : '–';
+    meta.textContent = noLongLie ? 'Wearer recovered quickly — fall cleared' : 'Wearer recovered after alert';
+
+    const stateLabel = document.getElementById('stateLabel');
+    stateLabel.textContent = 'NOMINAL';
+    stateLabel.className = 'state-label';
+  }
+}
+
+let figureIsFallen = false;
+function swayFigure(pitch, roll) {
+  const group = document.getElementById('figureGroup');
+  const p = Math.max(-15, Math.min(15, pitch)) * 0.6;
+  const r = Math.max(-15, Math.min(15, roll)) * 0.6;
+  group.style.transform = `rotate(${r}deg) skewX(${p * 0.3}deg)`;
+}
+
+function armFigureFall(direction) {
+  figureIsFallen = true;
+  const group = document.getElementById('figureGroup');
+  const ring = document.getElementById('impactRing');
+  let rot = 90;
+  if (direction === 'BACKWARD') rot = -90;
+  else if (direction === 'LEFT') rot = -90;
+  else if (direction === 'RIGHT') rot = 90;
+  const translateY = 18;
+  group.style.transform = `translate(0px, ${translateY}px) rotate(${rot}deg)`;
+
+  ring.setAttribute('opacity', '1');
+  ring.setAttribute('r', '4');
+  let r = 4, op = 1;
+  const anim = setInterval(() => {
+    r += 2.5; op -= 0.07;
+    ring.setAttribute('r', r);
+    ring.setAttribute('opacity', Math.max(0, op));
+    if (op <= 0) clearInterval(anim);
+  }, 40);
+}
+
+function resetFigureToStanding() {
+  figureIsFallen = false;
+  const group = document.getElementById('figureGroup');
+  group.style.transform = 'rotate(0deg) skewX(0deg)';
+}
+
+function logLine(text, cls) {
+  const body = document.getElementById('logBody');
+  const div = document.createElement('div');
+  div.className = 'ln ' + (cls || '');
+  const t = new Date().toLocaleTimeString();
+  div.textContent = `${t}  ${text}`;
+  body.appendChild(div);
+  body.scrollTop = body.scrollHeight;
+  while (body.children.length > 80) body.removeChild(body.firstChild);
+}
+
+function addHistoryRow(data, displayTime) {
+  const tbody = document.getElementById('historyBody');
+  const tr = document.createElement('tr');
+  const time = displayTime || new Date().toLocaleString();
+  tr.innerHTML = `<td>${time}</td><td>${data.type || '-'}</td><td>${data.dir || '-'}</td><td>${data.risk ?? '-'}/${data.riskMax ?? 35}</td><td>${data.riskTier || '-'}</td>`;
+  tbody.prepend(tr);
+}
+
+function logEventToFirestore(data) {
+  db.collection('patients').doc(DEVICE_ID).collection('events').add({
+    ...data,
+    loggedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }).then(() => addHistoryRow(data))
+    .catch(e => console.error("Firestore write failed", e));
+}
+
+function loadHistory() {
+  db.collection('patients').doc(DEVICE_ID).collection('events')
+    .orderBy('loggedAt', 'desc').limit(20).get()
+    .then(snap => snap.forEach(doc => {
+      const d = doc.data();
+      const displayTime = d.loggedAt ? d.loggedAt.toDate().toLocaleString() : '-';
+      addHistoryRow(d, displayTime);
+    }))
+    .catch(e => console.error("Firestore read failed", e));
+}
+
+document.getElementById('simulateBtn').onclick = () => {
+  const dirs = ['FORWARD', 'BACKWARD', 'LEFT', 'RIGHT'];
+  const dir = dirs[Math.floor(Math.random() * dirs.length)];
+  const fake = {
+    id: DEVICE_ID, ts: Math.floor(Date.now()/1000), type: 'FALL', dir,
+    hotspot: dir === 'FORWARD' ? 'Wrist / Forearm' : dir === 'BACKWARD' ? 'Occipital Head / Skull' : 'Hip / Greater Trochanter',
+    secondary: dir === 'FORWARD' ? 'Elbow / Shoulder' : dir === 'BACKWARD' ? 'Spine / Sacrum-Coccyx' : 'Head / Shoulder',
+    g: +(2.5 + Math.random() * 3).toFixed(2),
+    forceN: +(1500 + Math.random() * 1200).toFixed(1),
+    dropCm: +(25 + Math.random() * 30).toFixed(1),
+    dirScore: dir === 'FORWARD' ? 3 : dir === 'BACKWARD' ? 2 : 1,
+    ageScore: 2, bmi: 28.7, bmiCategory: 'Overweight', bmiMod: 1.1,
+    risk: +(10 + Math.random() * 20).toFixed(1), riskMax: 35,
+    riskTier: ['MODERATE','HIGH','CRITICAL'][Math.floor(Math.random()*3)],
+    lat: 21.1458, lon: 79.0882
+  };
+  routeMessage(fake);
+};
+
+document.getElementById('simulateLongLieBtn').onclick = () => {
+  routeMessage({ id: DEVICE_ID, ts: Math.floor(Date.now()/1000), type: 'LONGLIE_ARMED' });
+  setTimeout(() => routeMessage({ id: DEVICE_ID, ts: Math.floor(Date.now()/1000), type: 'LONGLIE_DETECTED', elapsedSec: 30.2 }), 3000);
+  setTimeout(() => routeMessage({ id: DEVICE_ID, ts: Math.floor(Date.now()/1000), type: 'LONGLIE_RESOLVED', elapsedSec: 41.8 }), 7000);
+};
+</script>
+</body>
+</html>
